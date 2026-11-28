@@ -80,6 +80,7 @@ Join thousands of traders and never miss our daily XAUUSD trade ideas!
 ✨ Your Next Gold Opportunity Awaits!
 """
 
+HOW_TO_USE = """
 🛡️ HOW TO USE LINK DELETE BOT
 
 Want to protect your Telegram channel from unwanted links?

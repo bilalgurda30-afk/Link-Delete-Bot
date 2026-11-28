@@ -5,7 +5,7 @@ import logging
 
 from urllib.parse import urlparse, parse_qsl
 
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import Update
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -23,19 +23,15 @@ BOT_TOKEN = os.getenv(
     "PASTE_BOT_TOKEN_HERE"
 )
 
-# =====================================================
-# PROMOTIONAL LINKS
-# =====================================================
-
 JOIN_URL = "https://t.me/addlist/E5DSp7q560o0MTk0"
 
 # =====================================================
 # APPROVED LINKS
-# Only these exact URLs are allowed
+# Only these URLs are allowed
 # =====================================================
 
 ALLOWED_LINKS = {
-    # Telegram links
+    # Gold Expert Fx Telegram links
     ("t.me", "/addlist/E5DSp7q560o0MTk0", ()),
     ("t.me", "/goldexpertfxofficial", ()),
     ("t.me", "/goldexpertfxcommunity", ()),
@@ -65,6 +61,10 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger("GoldExpertFxLinkGuard")
+
+# Avoid exposing API request URLs in logs
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("telegram").setLevel(logging.WARNING)
 
 # =====================================================
 # START MESSAGE
@@ -99,10 +99,11 @@ HOW TO USE:
 
 🛡️ FEATURES
 
-✅ Automatically delete unauthorized links.
-✅ Detect hidden clickable hyperlinks.
-✅ Scan text, photos, videos and captions.
-✅ Check edited messages.
+✅ Delete unauthorized links.
+✅ Detect hidden hyperlinks.
+✅ Detect links inside buttons.
+✅ Scan photo and video captions.
+✅ Scan edited messages.
 ✅ Admin messages are also checked.
 ✅ Multiple channel support.
 
@@ -112,10 +113,12 @@ No membership verification required!
 """
 
 # =====================================================
-# START BUTTON
+# START KEYBOARD
 # =====================================================
 
 def start_keyboard():
+
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
     return InlineKeyboardMarkup([
         [
@@ -152,6 +155,8 @@ LINK_PATTERN = re.compile(
         |
         tg://
         |
+        mailto:
+        |
         www\.
         |
         t\.me/
@@ -169,11 +174,18 @@ LINK_PATTERN = re.compile(
 TRAILING_CHARACTERS = ".,!?;:)]}"
 
 
+# =====================================================
+# URL NORMALIZATION
+# =====================================================
+
 def normalize_link(url):
 
     url = url.strip().rstrip(TRAILING_CHARACTERS)
 
-    if not re.match(r"(?i)^(https?://|tg://)", url):
+    if not re.match(
+        r"(?i)^(https?://|tg://|mailto:)",
+        url
+    ):
         url = "https://" + url
 
     parsed = urlparse(url)
@@ -181,13 +193,11 @@ def normalize_link(url):
     host = (parsed.hostname or "").lower()
     path = parsed.path or "/"
 
-    # Telegram usernames are case-insensitive.
-    # Preserve case-sensitive invite/addlist hashes.
     if host in ("t.me", "telegram.me"):
-        if path.lower() in (
-            "/goldexpertfxofficial",
-            "/goldexpertfxcommunity",
-        ):
+
+        # Telegram usernames are case-insensitive.
+        # Invite hashes and addlist codes preserve case.
+        if not path.lower().startswith(("/+", "/addlist/")):
             path = path.lower()
 
     else:
@@ -209,9 +219,10 @@ def is_allowed(url):
     except Exception:
         return False
 
+
 # =====================================================
-# EXTRACT ALL LINKS
-# Visible + Hidden hyperlinks
+# EXTRACT ALL MESSAGE LINKS
+# Normal URLs + Hidden Links + Button URLs
 # =====================================================
 
 def extract_links(message):
@@ -220,27 +231,47 @@ def extract_links(message):
 
     text = message.text or message.caption or ""
 
-    # Normal URLs and domain links
+    # 1. Visible URLs and website domains
     for match in LINK_PATTERN.findall(text):
 
         links.add(
             match.strip(TRAILING_CHARACTERS)
         )
 
-    # Telegram hidden clickable hyperlinks
+    # 2. Hidden clickable text hyperlinks
     entities = (
         list(message.entities or [])
-        +
-        list(message.caption_entities or [])
+        + list(message.caption_entities or [])
     )
 
     for entity in entities:
 
         if entity.type == "text_link" and entity.url:
-
             links.add(entity.url)
 
+    # 3. Inline keyboard button URLs
+    markup = message.reply_markup
+
+    if markup and getattr(markup, "inline_keyboard", None):
+
+        for row in markup.inline_keyboard:
+
+            for button in row:
+
+                # Normal URL button
+                if button.url:
+                    links.add(button.url)
+
+                # Login URL button
+                if button.login_url and button.login_url.url:
+                    links.add(button.login_url.url)
+
+                # Telegram Web App button
+                if button.web_app and button.web_app.url:
+                    links.add(button.web_app.url)
+
     return links
+
 
 # =====================================================
 # MESSAGE MODERATION
@@ -251,7 +282,7 @@ async def moderate_message(
     context: ContextTypes.DEFAULT_TYPE
 ):
 
-    # Get supported messages
+    # New posts, edited posts and group messages
     message = (
         update.channel_post
         or update.edited_channel_post
@@ -262,8 +293,7 @@ async def moderate_message(
     if not message:
         return
 
-    # Only moderate channels and groups.
-    # Do not moderate private bot conversations.
+    # Ignore private bot conversations
     if message.chat.type not in (
         "channel",
         "group",
@@ -271,13 +301,13 @@ async def moderate_message(
     ):
         return
 
-    # Extract links
+    # Extract every supported link
     links = extract_links(message)
 
     if not links:
         return
 
-    # Find unauthorized links
+    # Find unauthorized URLs
     unauthorized_links = [
         link
         for link in links
@@ -285,13 +315,15 @@ async def moderate_message(
     ]
 
     if not unauthorized_links:
+
         logger.info(
-            "Approved message | Chat: %s",
+            "Approved message | Chat ID: %s",
             message.chat.id
         )
+
         return
 
-    # Delete entire message
+    # Delete complete message
     try:
 
         await context.bot.delete_message(
@@ -300,8 +332,7 @@ async def moderate_message(
         )
 
         logger.warning(
-            "UNAUTHORIZED MESSAGE DELETED | "
-            "Channel: %s | Links: %s",
+            "MESSAGE DELETED | Chat: %s | Unauthorized links: %s",
             message.chat.title or message.chat.id,
             unauthorized_links
         )
@@ -309,10 +340,11 @@ async def moderate_message(
     except Exception as error:
 
         logger.error(
-            "DELETE FAILED | Chat: %s | Error: %s",
+            "DELETE FAILED | Chat ID: %s | Error: %s",
             message.chat.id,
             error
         )
+
 
 # =====================================================
 # MAIN APPLICATION
@@ -325,7 +357,7 @@ def main():
         or BOT_TOKEN == "PASTE_BOT_TOKEN_HERE"
     ):
         raise ValueError(
-            "BOT_TOKEN is missing. Configure it in Render Variables."
+            "BOT_TOKEN missing. Add BOT_TOKEN in Render Variables."
         )
 
     app = (
@@ -339,38 +371,27 @@ def main():
         CommandHandler("start", start)
     )
 
-    # Receive and inspect Telegram updates
+    # Inspect all Telegram updates
     app.add_handler(
         TypeHandler(
             Update,
             moderate_message
-        )
+        ),
+        group=1
     )
 
-    logger.info(
-        "GOLD EXPERT FX LINK GUARD STARTED"
-    )
-
-    logger.info(
-        "Membership verification: DISABLED"
-    )
-
-    logger.info(
-        "Hidden link detection: ENABLED"
-    )
-
-    logger.info(
-        "Multi-channel protection: ENABLED"
-    )
+    logger.info("GOLD EXPERT FX LINK GUARD STARTED")
+    logger.info("Membership verification: DISABLED")
+    logger.info("Normal link detection: ENABLED")
+    logger.info("Hidden hyperlink detection: ENABLED")
+    logger.info("Button URL detection: ENABLED")
+    logger.info("Edited message detection: ENABLED")
+    logger.info("Multi-channel protection: ENABLED")
 
     app.run_polling(
         allowed_updates=Update.ALL_TYPES
     )
 
-
-# =====================================================
-# RUN BOT
-# =====================================================
 
 if __name__ == "__main__":
     main()

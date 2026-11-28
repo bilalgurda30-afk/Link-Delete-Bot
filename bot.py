@@ -80,36 +80,23 @@ Join thousands of traders and never miss our daily XAUUSD trade ideas!
 ✨ Your Next Gold Opportunity Awaits!
 """
 
-HOW_TO_USE = """
-🛡️ GOLD EXPERT FX LINK GUARD
+🛡️ HOW TO USE LINK DELETE BOT
 
-Protect your Telegram channel from unwanted links!
+Want to protect your Telegram channel from unwanted links?
 
-HOW TO USE:
+1️⃣ First, click JOIN FREE NOW and join Gold Expert Fx Community.
 
-1️⃣ Add this bot to your Telegram channel.
+2️⃣ Return here and tap I HAVE JOINED to verify your membership.
 
-2️⃣ Make the bot an ADMINISTRATOR.
+3️⃣ Add this bot to your Telegram channel as an administrator.
 
-3️⃣ Enable DELETE MESSAGES permission.
+4️⃣ Give the bot Delete Messages permission.
 
-4️⃣ That's it! Link protection starts automatically.
+✅ That's it! Your channel is protected.
 
-━━━━━━━━━━━━━━━━━━
+🔒 Unauthorized links, hidden hyperlinks and spam URLs will automatically be deleted.
 
-🛡️ FEATURES
-
-✅ Delete unauthorized links.
-✅ Detect hidden hyperlinks.
-✅ Detect links inside buttons.
-✅ Scan photo and video captions.
-✅ Scan edited messages.
-✅ Admin messages are also checked.
-✅ Multiple channel support.
-
-🔒 Only approved links are allowed.
-
-No membership verification required!
+⚠️ Only approved links are allowed.
 """
 
 # =====================================================

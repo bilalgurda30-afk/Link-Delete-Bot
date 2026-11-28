@@ -2,47 +2,52 @@
 import os
 import re
 import logging
+
 from urllib.parse import urlparse, parse_qsl
 
-from telegram import (
-    Update,
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-)
-from telegram.constants import ChatMemberStatus
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     Application,
     CommandHandler,
-    CallbackQueryHandler,
-    ChatMemberHandler,
     TypeHandler,
     ContextTypes,
 )
 
 # =====================================================
-# GOLD EXPERT FX UNIVERSAL LINK DELETE BOT
+# GOLD EXPERT FX LINK GUARD
+# UNIVERSAL TELEGRAM LINK PROTECTION
 # =====================================================
 
-BOT_TOKEN = os.getenv("BOT_TOKEN", "PASTE_BOT_TOKEN_HERE")
+BOT_TOKEN = os.getenv(
+    "BOT_TOKEN",
+    "PASTE_BOT_TOKEN_HERE"
+)
 
-REQUIRED_CHANNEL = "@GoldExpertFxCommunity"
+# =====================================================
+# PROMOTIONAL LINKS
+# =====================================================
 
 JOIN_URL = "https://t.me/addlist/E5DSp7q560o0MTk0"
 
 # =====================================================
 # APPROVED LINKS
+# Only these exact URLs are allowed
 # =====================================================
 
 ALLOWED_LINKS = {
-    ("t.me", "/addlist/e5dsp7q560o0mtk0", ()),
+    # Telegram links
+    ("t.me", "/addlist/E5DSp7q560o0MTk0", ()),
     ("t.me", "/goldexpertfxofficial", ()),
     ("t.me", "/goldexpertfxcommunity", ()),
 
+    # Telegram invite link
     ("telegram.me", "/+Ri2SC_TdIFY5NTI1", ()),
 
+    # Broker Account Guide
     ("brokeraccountguide.com", "/", ()),
     ("www.brokeraccountguide.com", "/", ()),
 
+    # Gold Expert Fx website
     ("goldexpertfx.com", "/", ()),
     ("goldexpertfx.com", "/", (("view", "desktop"),)),
 
@@ -55,8 +60,8 @@ ALLOWED_LINKS = {
 # =====================================================
 
 logging.basicConfig(
-    format="%(asctime)s | %(levelname)s | %(message)s",
     level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s"
 )
 
 logger = logging.getLogger("GoldExpertFxLinkGuard")
@@ -75,27 +80,43 @@ Join thousands of traders and never miss our daily XAUUSD trade ideas!
 ✨ Your Next Gold Opportunity Awaits!
 """
 
-INSTRUCTION_TEXT = """
-🛡️ HOW TO USE LINK DELETE BOT
+HOW_TO_USE = """
+🛡️ GOLD EXPERT FX LINK GUARD
 
-Want to protect your Telegram channel from unwanted links?
+Protect your Telegram channel from unwanted links!
 
-1️⃣ First, click JOIN FREE NOW and join Gold Expert Fx Community.
+HOW TO USE:
 
-2️⃣ Return here and tap I HAVE JOINED to verify your membership.
+1️⃣ Add this bot to your Telegram channel.
 
-3️⃣ Add this bot to your Telegram channel as an administrator.
+2️⃣ Make the bot an ADMINISTRATOR.
 
-4️⃣ Give the bot Delete Messages permission.
+3️⃣ Enable DELETE MESSAGES permission.
 
-✅ That's it! Your channel is protected.
+4️⃣ That's it! Link protection starts automatically.
 
-🔒 Unauthorized links, hidden hyperlinks and spam URLs will automatically be deleted.
+━━━━━━━━━━━━━━━━━━
 
-⚠️ Only approved links are allowed.
+🛡️ FEATURES
+
+✅ Automatically delete unauthorized links.
+✅ Detect hidden clickable hyperlinks.
+✅ Scan text, photos, videos and captions.
+✅ Check edited messages.
+✅ Admin messages are also checked.
+✅ Multiple channel support.
+
+🔒 Only approved links are allowed.
+
+No membership verification required!
 """
 
-def welcome_keyboard():
+# =====================================================
+# START BUTTON
+# =====================================================
+
+def start_keyboard():
+
     return InlineKeyboardMarkup([
         [
             InlineKeyboardButton(
@@ -106,183 +127,53 @@ def welcome_keyboard():
     ])
 
 
-def verification_keyboard():
-    return InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton(
-                "🚀 JOIN FREE NOW",
-                url=JOIN_URL
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                "✅ I HAVE JOINED",
-                callback_data="verify_membership"
-            )
-        ]
-    ])
-
-# =====================================================
-# MEMBERSHIP VERIFICATION
-# =====================================================
-
-async def check_membership(bot, user_id):
-
-    try:
-        member = await bot.get_chat_member(
-            chat_id=REQUIRED_CHANNEL,
-            user_id=user_id
-        )
-
-        if member.status in (
-            ChatMemberStatus.MEMBER,
-            ChatMemberStatus.ADMINISTRATOR,
-            ChatMemberStatus.CREATOR,
-        ):
-            return True
-
-        if (
-            member.status == ChatMemberStatus.RESTRICTED
-            and member.is_member
-        ):
-            return True
-
-        return False
-
-    except Exception as error:
-        logger.error("Membership verification error: %s", error)
-        return False
-
-
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def start(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE
+):
 
     await update.message.reply_text(
         WELCOME_TEXT,
-        reply_markup=welcome_keyboard()
+        reply_markup=start_keyboard()
     )
 
     await update.message.reply_text(
-        INSTRUCTION_TEXT,
-        reply_markup=verification_keyboard()
+        HOW_TO_USE
     )
 
-
-async def verify_membership(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE
-):
-
-    query = update.callback_query
-    await query.answer()
-
-    user_id = query.from_user.id
-
-    if await check_membership(context.bot, user_id):
-
-        await query.message.reply_text(
-            "🎉 MEMBERSHIP VERIFIED!\n\n"
-            "You can now add this bot to your Telegram channel.\n\n"
-            "1. Add the bot as administrator.\n"
-            "2. Enable Delete Messages permission.\n\n"
-            "🛡️ Gold Expert Fx Link Guard is ready!"
-        )
-
-    else:
-
-        await query.message.reply_text(
-            "❌ MEMBERSHIP NOT FOUND!\n\n"
-            "Please join Gold Expert Fx Community first.\n"
-            "Then tap I HAVE JOINED again.",
-            reply_markup=verification_keyboard()
-        )
-
 # =====================================================
-# BOT CHANNEL ADMIN STATUS
+# URL DETECTION
 # =====================================================
 
-async def bot_membership_changed(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE
-):
+LINK_PATTERN = re.compile(
+    r"""(?ix)
+    (?:
+        https?://
+        |
+        tg://
+        |
+        www\.
+        |
+        t\.me/
+        |
+        telegram\.me/
+    )
+    [^\s<>"']+
+    |
+    (?<![@\w.-])
+    (?:[a-z0-9-]+\.)+[a-z]{2,}
+    (?:/[^\s<>"']*)?
+    """
+)
 
-    change = update.my_chat_member
+TRAILING_CHARACTERS = ".,!?;:)]}"
 
-    if not change:
-        return
-
-    new_status = change.new_chat_member.status
-    old_status = change.old_chat_member.status
-
-    if new_status == old_status:
-        return
-
-    # Process only when bot becomes an administrator
-    if new_status != ChatMemberStatus.ADMINISTRATOR:
-        return
-
-    inviter = change.from_user
-
-    # Check whether the person adding the bot joined
-    # Gold Expert Fx Community.
-    if not await check_membership(context.bot, inviter.id):
-
-        try:
-            await context.bot.send_message(
-                inviter.id,
-                "❌ ACCESS DENIED!\n\n"
-                "Join Gold Expert Fx Community first "
-                "before adding this bot.\n\n"
-                "🚀 JOIN FREE NOW:\n" + JOIN_URL
-            )
-        except Exception:
-            logger.warning(
-                "Could not DM the person who added the bot."
-            )
-
-        try:
-            await context.bot.leave_chat(change.chat.id)
-        except Exception as error:
-            logger.error("Unable to leave channel: %s", error)
-
-        return
-
-    # Verify delete permission
-    permissions = change.new_chat_member
-
-    if not getattr(permissions, "can_delete_messages", False):
-
-        try:
-            await context.bot.send_message(
-                inviter.id,
-                "⚠️ BOT PERMISSION MISSING!\n\n"
-                "Please enable Delete Messages permission "
-                "for the bot in:\n"
-                f"{change.chat.title}"
-            )
-        except Exception:
-            pass
-
-        return
-
-    try:
-        await context.bot.send_message(
-            inviter.id,
-            "✅ CHANNEL PROTECTION ACTIVATED!\n\n"
-            f"Channel: {change.chat.title}\n\n"
-            "🛡️ Unauthorized links will be deleted."
-        )
-    except Exception:
-        logger.info("Activation notification could not be sent.")
-
-# =====================================================
-# URL NORMALIZATION
-# =====================================================
 
 def normalize_link(url):
 
-    url = url.strip().rstrip(".,!?;:)]}")
+    url = url.strip().rstrip(TRAILING_CHARACTERS)
 
-    if not re.match(r"(?i)^https?://", url):
+    if not re.match(r"(?i)^(https?://|tg://)", url):
         url = "https://" + url
 
     parsed = urlparse(url)
@@ -290,11 +181,15 @@ def normalize_link(url):
     host = (parsed.hostname or "").lower()
     path = parsed.path or "/"
 
+    # Telegram usernames are case-insensitive.
+    # Preserve case-sensitive invite/addlist hashes.
     if host in ("t.me", "telegram.me"):
-        # Telegram usernames are case-insensitive.
-        # Invite hashes remain case-sensitive.
-        if not path.startswith("/+"):
+        if path.lower() in (
+            "/goldexpertfxofficial",
+            "/goldexpertfxcommunity",
+        ):
             path = path.lower()
+
     else:
         path = path.lower()
 
@@ -315,28 +210,9 @@ def is_allowed(url):
         return False
 
 # =====================================================
-# LINK EXTRACTION
+# EXTRACT ALL LINKS
+# Visible + Hidden hyperlinks
 # =====================================================
-
-LINK_PATTERN = re.compile(
-    r"""(?ix)
-    (?:
-        https?://
-        |
-        www\.
-        |
-        t\.me/
-        |
-        telegram\.me/
-    )
-    [^\s<>"']+
-    |
-    (?<![@\w.-])
-    (?:[a-z0-9-]+\.)+[a-z]{2,}
-    (?:/[^\s<>"']*)?
-    """
-)
-
 
 def extract_links(message):
 
@@ -344,32 +220,38 @@ def extract_links(message):
 
     text = message.text or message.caption or ""
 
-    # Visible URLs and domains
+    # Normal URLs and domain links
     for match in LINK_PATTERN.findall(text):
-        links.add(match.strip(".,!?;:)]}"))
 
-    # Hidden clickable hyperlinks
+        links.add(
+            match.strip(TRAILING_CHARACTERS)
+        )
+
+    # Telegram hidden clickable hyperlinks
     entities = (
         list(message.entities or [])
-        + list(message.caption_entities or [])
+        +
+        list(message.caption_entities or [])
     )
 
     for entity in entities:
 
         if entity.type == "text_link" and entity.url:
+
             links.add(entity.url)
 
     return links
 
 # =====================================================
-# AUTOMATIC LINK DELETION
+# MESSAGE MODERATION
 # =====================================================
 
-async def moderate_messages(
+async def moderate_message(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE
 ):
 
+    # Get supported messages
     message = (
         update.channel_post
         or update.edited_channel_post
@@ -380,19 +262,36 @@ async def moderate_messages(
     if not message:
         return
 
+    # Only moderate channels and groups.
+    # Do not moderate private bot conversations.
+    if message.chat.type not in (
+        "channel",
+        "group",
+        "supergroup"
+    ):
+        return
+
+    # Extract links
     links = extract_links(message)
 
     if not links:
         return
 
+    # Find unauthorized links
     unauthorized_links = [
-        link for link in links
+        link
+        for link in links
         if not is_allowed(link)
     ]
 
     if not unauthorized_links:
+        logger.info(
+            "Approved message | Chat: %s",
+            message.chat.id
+        )
         return
 
+    # Delete entire message
     try:
 
         await context.bot.delete_message(
@@ -401,7 +300,8 @@ async def moderate_messages(
         )
 
         logger.warning(
-            "MESSAGE DELETED | Chat: %s | Links: %s",
+            "UNAUTHORIZED MESSAGE DELETED | "
+            "Channel: %s | Links: %s",
             message.chat.title or message.chat.id,
             unauthorized_links
         )
@@ -409,7 +309,7 @@ async def moderate_messages(
     except Exception as error:
 
         logger.error(
-            "DELETE ERROR | Chat: %s | Error: %s",
+            "DELETE FAILED | Chat: %s | Error: %s",
             message.chat.id,
             error
         )
@@ -424,42 +324,53 @@ def main():
         not BOT_TOKEN
         or BOT_TOKEN == "PASTE_BOT_TOKEN_HERE"
     ):
-        raise ValueError("Please configure BOT_TOKEN first.")
+        raise ValueError(
+            "BOT_TOKEN is missing. Configure it in Render Variables."
+        )
 
-    app = Application.builder().token(BOT_TOKEN).build()
+    app = (
+        Application.builder()
+        .token(BOT_TOKEN)
+        .build()
+    )
 
+    # Start command
     app.add_handler(
         CommandHandler("start", start)
     )
 
+    # Receive and inspect Telegram updates
     app.add_handler(
-        CallbackQueryHandler(
-            verify_membership,
-            pattern="^verify_membership$"
+        TypeHandler(
+            Update,
+            moderate_message
         )
-    )
-
-    app.add_handler(
-        ChatMemberHandler(
-            bot_membership_changed,
-            ChatMemberHandler.MY_CHAT_MEMBER
-        )
-    )
-
-    # Scan channel posts, edited posts and group messages
-    app.add_handler(
-        TypeHandler(Update, moderate_messages),
-        group=1
     )
 
     logger.info(
-        "🔥 GOLD EXPERT FX LINK GUARD STARTED"
+        "GOLD EXPERT FX LINK GUARD STARTED"
+    )
+
+    logger.info(
+        "Membership verification: DISABLED"
+    )
+
+    logger.info(
+        "Hidden link detection: ENABLED"
+    )
+
+    logger.info(
+        "Multi-channel protection: ENABLED"
     )
 
     app.run_polling(
         allowed_updates=Update.ALL_TYPES
     )
 
+
+# =====================================================
+# RUN BOT
+# =====================================================
 
 if __name__ == "__main__":
     main()
